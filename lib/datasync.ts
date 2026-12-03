@@ -98,6 +98,46 @@ export function merge(state: DataState, remote: SyncPayload): MergeResult {
   };
 }
 
+/** Stores that hold real household data (profiles alone are just the automatic defaults). */
+const CONTENT_STORES = ['masters', 'monthly', 'payments', 'incomes', 'transactions', 'attachments', 'statements', 'budgets', 'goals', 'contributions'] as const;
+
+/** True when the local device has any real data worth publishing. */
+export function hasLocalContent(state: DataState): boolean {
+  return CONTENT_STORES.some((k) => (state[k] as unknown[]).length > 0);
+}
+
+/** True when the Drive copy holds real data. An empty copy (e.g. written by a fresh browser) must never replace local data. */
+export function hasRemoteContent(remote: SyncPayload): boolean {
+  return CONTENT_STORES.some((k) => (remote.records?.[k]?.length ?? 0) > 0);
+}
+
+/**
+ * Profiles with the same name created independently on two devices (e.g. the default Husband/Wife).
+ * Returns the ids of duplicates that nothing refers to, so they can be removed safely.
+ */
+export function unusedDuplicateProfiles(state: DataState): string[] {
+  const used = new Set<string>();
+  for (const k of SYNCED_STORES) {
+    if (k === 'profiles') continue;
+    for (const r of state[k] as unknown as { profileId?: string | null; transferToProfileId?: string | null }[]) {
+      if (r.profileId) used.add(r.profileId);
+      if (r.transferToProfileId) used.add(r.transferToProfileId);
+    }
+  }
+  const groups = new Map<string, DataState['profiles']>();
+  for (const p of state.profiles) {
+    const n = p.name.trim().toLowerCase();
+    groups.set(n, [...(groups.get(n) ?? []), p]);
+  }
+  const out: string[] = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const keep = g.find((p) => used.has(p.id)) ?? [...g].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    for (const p of g) if (p.id !== keep.id && !used.has(p.id)) out.push(p.id);
+  }
+  return out;
+}
+
 /** A device whose data is only the automatic first-run setup (no real user entries yet). */
 export function isPristine(state: DataState): boolean {
   return (

@@ -9,7 +9,7 @@ import { accountEmail, clientIdFromEnv, isSignedIn, loadSavedToken, login, logou
 import { I18nKey, translate } from '@/lib/i18n';
 import { buildSeed, loadSeedData, SEED_KEY } from '@/lib/seed';
 import { withBase } from '@/lib/base';
-import { isPristine, merge, readRemote, toPayload, writeRemote } from '@/lib/datasync';
+import { hasLocalContent, hasRemoteContent, isPristine, merge, readRemote, toPayload, unusedDuplicateProfiles, writeRemote } from '@/lib/datasync';
 import { allBlobKeys } from '@/lib/db';
 import { SYNCED_STORES } from '@/lib/types';
 
@@ -299,12 +299,19 @@ export function FinoraProvider({ children }: { children: React.ReactNode }) {
       if (!payload) {
         // First device: seed if completely empty, then publish this device's data.
         if (!st.meta[SEED_KEY] && st.monthly.length === 0 && !st.masters.some((m) => m.active)) await seedLocal();
+        // Never publish an empty copy: another device (e.g. the PC) must be the one that creates the Drive file.
+        if (!hasLocalContent(ref.current)) return true;
         const id = await writeRemote(null, toPayload(ref.current));
         await commit([{ type: 'meta', key: 'drive:dataFileId', value: id }, { type: 'meta', key: 'drive:dataJoined', value: now() }, { type: 'meta', key: 'drive:lastDataSync', value: now() }]);
         return true;
       }
       applyingRemote.current = true;
-      if (!st.meta['drive:dataJoined'] && isPristine(st)) {
+      if (!hasLocalContent(st) && !hasRemoteContent(payload)) {
+        // Both sides empty: nothing to do yet (don't mark as joined, so real data can be adopted later).
+        applyingRemote.current = false;
+        return true;
+      }
+      if (!st.meta['drive:dataJoined'] && isPristine(st) && hasRemoteContent(payload)) {
         // New phone/PC with only the automatic setup → adopt the Drive copy exactly (no duplicates).
         const remoteIds = new Set(SYNCED_STORES.flatMap((k) => (payload.records[k] ?? []).map((r) => r.id)));
         const purge = SYNCED_STORES.flatMap((k) => (st[k] as unknown as { id: string }[]).filter((r) => !remoteIds.has(r.id)).map((r) => ({ type: 'purge' as const, store: k, id: r.id })));
@@ -313,9 +320,13 @@ export function FinoraProvider({ children }: { children: React.ReactNode }) {
       } else {
         const res = merge(st, payload);
         if (res.local.length) await commit(res.local);
+        // Default Husband/Wife profiles created separately on two devices → keep the one in use.
+        const dupes = unusedDuplicateProfiles(ref.current);
+        if (dupes.length) await commit(dupes.map((id) => ({ type: 'delete' as const, store: 'profiles' as const, id })));
+        const finalPayload = dupes.length ? toPayload(ref.current) : res.payload;
         const before = JSON.stringify([payload.records, payload.tombstones, payload.meta]);
-        const after = JSON.stringify([res.payload.records, res.payload.tombstones, res.payload.meta]);
-        if (before !== after) await writeRemote(fileId, res.payload);
+        const after = JSON.stringify([finalPayload.records, finalPayload.tombstones, finalPayload.meta]);
+        if (before !== after) await writeRemote(fileId, finalPayload);
       }
       applyingRemote.current = false;
       await commit([{ type: 'meta', key: 'drive:dataFileId', value: fileId! }, { type: 'meta', key: 'drive:dataJoined', value: ref.current.meta['drive:dataJoined'] || now() }, { type: 'meta', key: 'drive:lastDataSync', value: now() }]);
