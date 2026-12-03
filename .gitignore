@@ -1,0 +1,23 @@
+node_modules/
+.next/
+.env*
+!.env.example
+*.log
+next-env.d.ts
+# Server-side encrypted Google tokens & send log — never commit
+.finora-server/
+# Personal financial exports / backups
+finora-backup-*.json
+Finora-*.csv
+Finora-*.xlsx
+# Static export output
+out/
+# Never commit personal data
+*.pdf
+*.jpg
+*.jpeg
+*.webp
+# TypeScript build cache
+tsconfig.tsbuildinfo
+# Personal initial data (salaries, commitments) — local only
+public/seed-data.json

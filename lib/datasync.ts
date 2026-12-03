@@ -1,0 +1,124 @@
+'use client';
+/**
+ * Phone ⇄ PC data sync through the user's own Google Drive (same idea as rekodperibadi's rekod.json).
+ *
+ * Source of truth: the merged file `Finora/finora-data.json` in Drive. Each device keeps a full local copy (IndexedDB).
+ * Conflict rule (per record): the version with the newer `updatedAt` wins; ties keep the local copy.
+ * Deletions travel as tombstones: a tombstone removes a record only if it is newer than the record's last edit,
+ * so an older device can never silently resurrect or overwrite newer data.
+ * Files (receipts) are not in this JSON — they live in Drive as normal files and are fetched on demand.
+ */
+import type { DataState, StoreName, Tombstone } from './types';
+import { SYNCED_STORES } from './types';
+import { Change, put } from './db';
+import { driveJson, findDataFile, writeDataFile } from './drive';
+
+export interface SyncPayload {
+  app: 'finora';
+  version: 1;
+  updatedAt: string;
+  records: Partial<Record<StoreName, { id: string; updatedAt: string }[]>>;
+  tombstones: Tombstone[];
+  meta: Record<string, string>;
+}
+
+/** Meta keys that must be shared so devices agree (e.g. seed already imported, generation removals). */
+const sharedMeta = (k: string) => k.startsWith('seed:') || k.startsWith('generation:removed:');
+
+export function toPayload(state: DataState): SyncPayload {
+  const records: SyncPayload['records'] = {};
+  for (const s of SYNCED_STORES) records[s] = state[s] as unknown as { id: string; updatedAt: string }[];
+  return {
+    app: 'finora',
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    records,
+    tombstones: state.tombstones,
+    meta: Object.fromEntries(Object.entries(state.meta).filter(([k]) => sharedMeta(k))),
+  };
+}
+
+export interface MergeResult {
+  payload: SyncPayload; // what goes back to Drive
+  local: Change[]; // what this device must apply
+  pulled: number;
+  removed: number;
+}
+
+export function merge(state: DataState, remote: SyncPayload): MergeResult {
+  const local: Change[] = [];
+  let pulled = 0;
+  let removed = 0;
+
+  // Tombstones: union, keep the latest deletion per id.
+  const tombs = new Map<string, Tombstone>();
+  for (const t of [...state.tombstones, ...(remote.tombstones ?? [])]) {
+    const cur = tombs.get(t.id);
+    if (!cur || t.deletedAt > cur.deletedAt) tombs.set(t.id, t);
+  }
+
+  const out: SyncPayload['records'] = {};
+  for (const s of SYNCED_STORES) {
+    const mine = new Map((state[s] as unknown as { id: string; updatedAt: string }[]).map((r) => [r.id, r]));
+    const theirs = new Map((remote.records?.[s] ?? []).map((r) => [r.id, r]));
+    const merged: { id: string; updatedAt: string }[] = [];
+    for (const id of new Set([...mine.keys(), ...theirs.keys()])) {
+      const a = mine.get(id);
+      const b = theirs.get(id);
+      const winner = !a ? b! : !b ? a : b.updatedAt > a.updatedAt ? b : a;
+      const t = tombs.get(id);
+      if (t && t.deletedAt >= winner.updatedAt) {
+        if (a) {
+          local.push({ type: 'delete', store: s, id });
+          removed++;
+        }
+        continue;
+      }
+      if (t) tombs.delete(id); // edited after deletion → record wins
+      merged.push(winner);
+      if (winner !== a) {
+        local.push(put(s, winner as never));
+        pulled++;
+      }
+    }
+    out[s] = merged;
+  }
+
+  const meta = { ...(remote.meta ?? {}) };
+  for (const [k, v] of Object.entries(state.meta)) if (sharedMeta(k)) meta[k] = k.startsWith('generation:removed:') && meta[k] ? [...new Set([...meta[k].split(','), ...v.split(',')])].filter(Boolean).join(',') : v;
+  for (const [k, v] of Object.entries(meta)) if (state.meta[k] !== v) local.push({ type: 'meta', key: k, value: v });
+
+  // Keep tombstones for 180 days (enough for any device to catch up).
+  const cutoff = new Date(Date.now() - 180 * 86400000).toISOString();
+  return {
+    payload: { app: 'finora', version: 1, updatedAt: new Date().toISOString(), records: out, tombstones: [...tombs.values()].filter((t) => t.deletedAt > cutoff), meta },
+    local,
+    pulled,
+    removed,
+  };
+}
+
+/** A device whose data is only the automatic first-run setup (no real user entries yet). */
+export function isPristine(state: DataState): boolean {
+  return (
+    state.payments.every((p) => p.source === 'seed') &&
+    state.monthly.every((m) => m.source === 'seed' || m.source === 'generated') &&
+    state.attachments.length === 0 &&
+    state.transactions.length === 0 &&
+    state.incomes.every((i) => i.notes === 'Data awal') &&
+    state.statements.length === 0 &&
+    state.goals.length === 0
+  );
+}
+
+export async function readRemote(): Promise<{ fileId: string | null; payload: SyncPayload | null }> {
+  const f = await findDataFile();
+  if (!f) return { fileId: null, payload: null };
+  const payload = await driveJson<SyncPayload>(f.id);
+  if (payload?.app !== 'finora') throw new Error('Fail data Finora dalam Drive tidak sah.');
+  return { fileId: f.id, payload };
+}
+
+export async function writeRemote(fileId: string | null, payload: SyncPayload): Promise<string> {
+  return writeDataFile(fileId, JSON.stringify(payload));
+}
