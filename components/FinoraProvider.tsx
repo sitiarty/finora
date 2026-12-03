@@ -9,7 +9,7 @@ import { accountEmail, clientIdFromEnv, isSignedIn, loadSavedToken, login, logou
 import { I18nKey, translate } from '@/lib/i18n';
 import { buildSeed, loadSeedData, SEED_KEY } from '@/lib/seed';
 import { withBase } from '@/lib/base';
-import { hasLocalContent, hasRemoteContent, isPristine, merge, readRemote, toPayload, unusedDuplicateProfiles, writeRemote } from '@/lib/datasync';
+import { hasLocalContent, hasRemoteContent, isPristine, merge, readRemote, sharedMeta, toPayload, unusedDuplicateProfiles, writeRemote } from '@/lib/datasync';
 import { allBlobKeys } from '@/lib/db';
 import { SYNCED_STORES } from '@/lib/types';
 
@@ -77,7 +77,7 @@ export function FinoraProvider({ children }: { children: React.ReactNode }) {
       try {
         const tombs = await dbCommit(changes);
         const next = applyChanges(ref.current, changes, tombs);
-        const touchesData = changes.some((c) => ((c.type === 'put' || c.type === 'delete') && SYNCED_STORES.includes(c.store)) || (c.type === 'meta' && (c.key.startsWith('seed:') || c.key.startsWith('generation:removed:'))));
+        const touchesData = changes.some((c) => ((c.type === 'put' || c.type === 'delete') && SYNCED_STORES.includes(c.store)) || (c.type === 'meta' && sharedMeta(c.key)));
         if (touchesData && !applyingRemote.current && next.meta['drive:dataJoined'] && isSignedIn()) {
           if (dirtyTimer.current) clearTimeout(dirtyTimer.current);
           dirtyTimer.current = setTimeout(() => void syncDataRef.current(), 8000);

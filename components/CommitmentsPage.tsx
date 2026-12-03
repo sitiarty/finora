@@ -11,6 +11,7 @@ import { generateForMonth } from '@/lib/generate';
 import { buildSeed, loadSeedData, SEED_KEY, SEED_MONTH } from '@/lib/seed';
 import { useFinora } from './FinoraProvider';
 import { SharedReceipts } from './SharedReceipts';
+import { BankBalanceCard } from './BankBalance';
 import type { PendingFile } from '@/lib/files';
 import { PaymentSheet, STATUS_LABEL } from './PaymentSheet';
 import { CommitmentEditSheet } from './CommitmentEditSheet';
@@ -207,6 +208,8 @@ export function CommitmentsPage() {
           </p>
         )}
       </section>
+
+      {profileFilter === 'all' && month === currentMonthKL() && <BankBalanceCard month={month} summary={summary} profileIds={visibleProfiles.map((p) => p.id)} />}
 
       <div className="filters">
         <Chips label="Penapis status" value={filter} onChange={setFilter} options={filters} />

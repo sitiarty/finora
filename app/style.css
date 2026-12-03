@@ -425,3 +425,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .lock-box .brand { font-size: 32px; }
 .lock-box input { text-align: center; font-size: 26px; letter-spacing: 10px; }
 .lock-box button.primary { width: 100%; }
+
+/* Joint bank balance card */
+.bank-card { display: grid; gap: 10px; }
+.bank-head { display: flex; align-items: center; gap: 8px; color: var(--primary); }
+.bank-head small { margin-right: auto; }
+.bank-head b { color: var(--text); }
+.bank-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bank-form { align-items: flex-end; }
+.bank-form label { display: grid; gap: 4px; }
+.bank-calc { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: 14px; }
+.bank-calc b { text-align: right; font-variant-numeric: tabular-nums; }
+.bank-calc .total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
+.bank-calc b.total { font-size: 18px; }
+.bank-check summary { cursor: pointer; color: var(--primary); font-size: 13px; margin-bottom: 8px; }
+.bank-check > small { display: block; margin-top: 8px; line-height: 1.5; }

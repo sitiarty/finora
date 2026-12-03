@@ -23,7 +23,19 @@ export interface SyncPayload {
 }
 
 /** Meta keys that must be shared so devices agree (e.g. seed already imported, generation removals). */
-const sharedMeta = (k: string) => k.startsWith('seed:') || k.startsWith('generation:removed:');
+export const sharedMeta = (k: string) => k.startsWith('seed:') || k.startsWith('generation:removed:') || k.startsWith('bank:');
+
+/** For JSON meta values carrying `updatedAt` (e.g. bank balance): keep the newer one. */
+function newerJson(a: string, b: string): string {
+  const at = (v: string) => {
+    try {
+      return String((JSON.parse(v) as { updatedAt?: string }).updatedAt ?? '');
+    } catch {
+      return '';
+    }
+  };
+  return at(a) > at(b) ? a : b;
+}
 
 export function toPayload(state: DataState): SyncPayload {
   const records: SyncPayload['records'] = {};
@@ -85,7 +97,12 @@ export function merge(state: DataState, remote: SyncPayload): MergeResult {
   }
 
   const meta = { ...(remote.meta ?? {}) };
-  for (const [k, v] of Object.entries(state.meta)) if (sharedMeta(k)) meta[k] = k.startsWith('generation:removed:') && meta[k] ? [...new Set([...meta[k].split(','), ...v.split(',')])].filter(Boolean).join(',') : v;
+  for (const [k, v] of Object.entries(state.meta)) {
+    if (!sharedMeta(k)) continue;
+    if (k.startsWith('generation:removed:') && meta[k]) meta[k] = [...new Set([...meta[k].split(','), ...v.split(',')])].filter(Boolean).join(',');
+    else if (k.startsWith('bank:') && meta[k]) meta[k] = newerJson(meta[k], v);
+    else meta[k] = v;
+  }
   for (const [k, v] of Object.entries(meta)) if (state.meta[k] !== v) local.push({ type: 'meta', key: k, value: v });
 
   // Keep tombstones for 180 days (enough for any device to catch up).
