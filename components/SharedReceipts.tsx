@@ -1,16 +1,18 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { FolderLock, Share2 } from 'lucide-react';
+import { FolderLock, Plus, Receipt, Share2 } from 'lucide-react';
+import type { Transaction } from '@/lib/types';
 import type { Row } from '@/lib/calc';
 import { buildRows } from '@/lib/calc';
 import { Change, put, uid } from '@/lib/db';
 import { makeAttachment, PendingFile, validateFiles } from '@/lib/files';
-import { formatRM } from '@/lib/money';
-import { monthLabel } from '@/lib/dates';
+import { formatRM, parseRM } from '@/lib/money';
+import { formatDate, monthLabel, todayKL } from '@/lib/dates';
 import { useFinora } from './FinoraProvider';
 import { PendingList } from './Attachments';
 import { STATUS_LABEL } from './PaymentSheet';
 import { Sheet } from './ui';
+import { TxPrefill, TxSheet } from './TxSheet';
 
 const SHARE_CACHE = 'finora-shared';
 
@@ -34,6 +36,22 @@ async function readSharedFiles(): Promise<{ files: File[]; text: string }> {
   return { files, text };
 }
 
+/** Best-effort guess from the shared text / file names (e.g. "GrabFood … RM25.90"). Everything stays editable. */
+function guessTx(text: string, files: PendingFile[]): Omit<TxPrefill, 'files'> {
+  const all = `${text}\n${files.map((f) => f.file.name).join('\n')}`;
+  const m = text.match(/RM\s?([\d,]+(?:\.\d{1,2})?)/i);
+  const amountSen = m ? parseRM(m[1].replace(/,/g, '')) : null;
+  const category = /grab\s?food|foodpanda|shopee\s?food|makan|restoran|restaurant|food/i.test(all)
+    ? 'Makanan'
+    : /grab|maxim|indrive|airasia ride|petrol|shell|petronas|caltex|tol\b|touch.?n.?go/i.test(all)
+      ? 'Pengangkutan'
+      : /shopee|lazada|tiktok shop/i.test(all)
+        ? 'Shopping'
+        : undefined;
+  const line = text.split('\n').map((x) => x.trim()).find((x) => x && !/^https?:/i.test(x)) ?? '';
+  return { description: line.slice(0, 80), amountSen, category };
+}
+
 export async function clearSharedFiles() {
   if ('caches' in window) await caches.delete(SHARE_CACHE);
 }
@@ -46,7 +64,14 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
   const { state, month, commit, toast } = useFinora();
   const [files, setFiles] = useState<PendingFile[] | null>(null);
   const [text, setText] = useState('');
+  const [txPrefill, setTxPrefill] = useState<TxPrefill | null>(null);
   const rows = useMemo(() => buildRows(state, month).filter((r) => r.status !== 'skipped'), [state, month]);
+  // Recent daily transactions (this month) that have no receipt yet.
+  const recentTx = useMemo(() => {
+    const m = todayKL().slice(0, 7);
+    const has = new Set(state.attachments.filter((a) => a.ownerType === 'transaction').map((a) => a.ownerId));
+    return state.transactions.filter((t) => t.date.startsWith(m) && !has.has(t.id)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+  }, [state.transactions, state.attachments]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -71,6 +96,32 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
   const close = async () => {
     await clearSharedFiles();
     setFiles(null);
+  };
+
+  if (txPrefill) {
+    return (
+      <TxSheet
+        tx={null}
+        prefill={txPrefill}
+        onSaved={() => {
+          setFiles(null);
+          void clearSharedFiles();
+        }}
+        onClose={() => setTxPrefill(null)}
+      />
+    );
+  }
+
+  const attachToTx = async (t: Transaction): Promise<void> => {
+    const changes: Change[] = [];
+    for (const f of files) {
+      const att = makeAttachment(f, { ownerType: 'transaction', ownerId: t.id, profileId: t.profileId, month: t.date.slice(0, 7), category: 'receipt' });
+      changes.push(put('attachments', att), { type: 'blob', id: att.id, blob: f.file });
+    }
+    if (await commit(changes)) {
+      toast(`Resit dilampirkan pada ${t.description}`);
+      await close();
+    }
   };
 
   const attachToPaid = async (r: Row): Promise<void> => {
@@ -126,15 +177,44 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
   );
 
   return (
-    <Sheet open onClose={close} title="Resit dikongsi — untuk bayaran mana?">
+    <Sheet open onClose={close} title="Resit dikongsi — simpan di mana?">
       <p className="muted small">
         <Share2 size={13} /> {files.length} fail diterima · {monthLabel(month)}
       </p>
       <PendingList files={files} onRemove={(id) => setFiles((v) => (v ?? []).filter((x) => x.tempId !== id))} />
       {text && <p className="note small">{text}</p>}
-      <h5 className="section-title">Belum bayar</h5>
+      <h5 className="section-title">Belanja harian (Transaksi)</h5>
+      <button type="button" className="primary" style={{ width: '100%' }} onClick={() => setTxPrefill({ ...guessTx(text, files), files })}>
+        <Plus size={16} /> Transaksi baharu — cth. Grab, makan, barang dapur
+      </button>
+      {recentTx.length > 0 && (
+        <>
+          <small className="muted">Atau lampirkan pada transaksi bulan ini yang belum ada resit:</small>
+          <ul className="list">
+            {recentTx.map((t) => (
+              <li key={t.id}>
+                <button type="button" className="crow-main" onClick={() => void attachToTx(t)}>
+                  <span className="crow-text">
+                    <span className="crow-name">
+                      <Receipt size={13} /> {t.description}
+                    </span>
+                    <span className="crow-meta">
+                      {formatDate(t.date)} · {t.category}
+                      {t.profileId ? ` · ${state.profiles.find((p) => p.id === t.profileId)?.name ?? ''}` : ''}
+                    </span>
+                  </span>
+                  <span className="crow-amt">
+                    <b>{formatRM(t.amountSen)}</b>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h5 className="section-title">Komitmen belum bayar</h5>
       <ul className="list">{unpaid.length ? unpaid.map(item) : <li className="empty">Semua sudah dibayar.</li>}</ul>
-      <h5 className="section-title">Dah bayar — tambah resit</h5>
+      <h5 className="section-title">Komitmen dah bayar — tambah resit</h5>
       <ul className="list">{paid.map(item)}</ul>
       <button type="button" style={{ marginTop: 10 }} onClick={toVault}>
         <FolderLock size={16} /> Simpan ke Peti Dokumen sahaja
