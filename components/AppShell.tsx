@@ -22,6 +22,7 @@ import {
 import { useFinora } from './FinoraProvider';
 import { ConfirmHost, Sheet } from './ui';
 import { PinLock } from './PinLock';
+import { UpdateNotice } from './UpdateNotice';
 import type { I18nKey } from '@/lib/i18n';
 
 export const NAV: { href: string; key: I18nKey; icon: typeof House }[] = [
@@ -131,6 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </Sheet>
+      <UpdateNotice />
       <PinLock />
       <ConfirmHost />
     </div>
