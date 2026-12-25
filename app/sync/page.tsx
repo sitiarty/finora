@@ -87,7 +87,7 @@ export default function SyncPage() {
           Upload resit & dokumen ke Google Drive secara automatik
         </label>
         <p className="muted small" style={{ marginTop: 6 }}>
-          Folder: <code>{ROOT_FOLDER}/Tahun/Bulan/Kategori</code>, cth. <code>{ROOT_FOLDER}/2026/12-Disember/Utiliti/2026-12-01_Api_Husband_RM100.00.png</code>. Fail peribadi (tiada pautan awam). Sesi log masuk tamat selepas ±1 jam; fail baharu akan menunggu sehingga anda log masuk semula — tiada data hilang.
+          Folder: <code>{ROOT_FOLDER}/Tahun/Bulan/Kategori</code>, cth. <code>{ROOT_FOLDER}/2026/12-Disember/Utiliti/2026-12-01_Api_RM100.00.png</code>. Fail peribadi (tiada pautan awam). Sesi log masuk tamat selepas ±1 jam; fail baharu akan menunggu sehingga anda log masuk semula — tiada data hilang.
         </p>
       </section>
 

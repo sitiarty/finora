@@ -6,7 +6,7 @@
 
 - **App statik** (Next.js) — tiada server, tiada pangkalan data pelayan.
 - **Data** disimpan dalam pelayar setiap peranti (IndexedDB) **dan** disegerak melalui fail peribadi `Finora/finora-data.json` dalam Google Drive anda (seperti `rekod.json` dalam Rekod Peribadi).
-- **Resit & dokumen** dimuat naik ke Google Drive anda: `Finora/<Tahun>/<MM-Bulan>/<Kategori>/<Tarikh>_<Komitmen>_<Profil>_RM<Amaun>.<ext>`.
+- **Resit & dokumen** dimuat naik ke Google Drive anda: `Finora/<Tahun>/<MM-Bulan>/<Kategori>/<Tarikh>_<Komitmen>_RM<Amaun>.<ext>`.
 - **Log masuk Google** terus dari pelayar (Client ID sahaja, skop `drive.file` — Finora hanya boleh lihat fail yang ia cipta).
 - **Share dari MAE / Galeri** → Finora (Web Share Target, Android Chrome).
 

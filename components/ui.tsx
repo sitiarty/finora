@@ -121,22 +121,26 @@ export function Field({ label, children, hint, className }: { label: string; chi
   );
 }
 
+/** Filter picker shown as a labelled dropdown (keeps the old Chips API so every page uses the same control). */
 export function Chips<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number }[]; label: string }) {
   return (
-    <div className="chips" role="tablist" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.id} type="button" role="tab" aria-selected={value === o.id} className={value === o.id ? 'chip on' : 'chip'} onClick={() => onChange(o.id)}>
-          {o.label}
-          {o.count !== undefined && <em>{o.count}</em>}
-        </button>
-      ))}
-    </div>
+    <label className="filter-select">
+      <small>{label}</small>
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+            {o.count !== undefined ? ` (${o.count})` : ''}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'ok' | 'warn' | 'error' | 'brand' }) {
+export function Stat({ label, value, sub, tone, className }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'ok' | 'warn' | 'error' | 'brand'; className?: string }) {
   return (
-    <div className={`stat ${tone ?? ''}`}>
+    <div className={`stat ${tone ?? ''} ${className ?? ''}`}>
       <small>{label}</small>
       <b>{value}</b>
       {sub && <span className="sub">{sub}</span>}

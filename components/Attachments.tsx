@@ -6,6 +6,7 @@ import { del, getBlob, put } from '@/lib/db';
 import { ACCEPT_ATTR, downloadBlob, formatBytes, PendingFile, validateFiles } from '@/lib/files';
 import { formatDateTime } from '@/lib/dates';
 import { downloadFile, driveFileLink, isSignedIn } from '@/lib/drive';
+import { attachmentName } from '@/lib/sync';
 import { useFinora } from './FinoraProvider';
 import { confirmDialog, Sheet } from './ui';
 
@@ -67,18 +68,19 @@ export function PendingList({ files, onRemove }: { files: PendingFile[]; onRemov
 }
 
 export function AttachmentList({ items, allowDelete = true }: { items: Attachment[]; allowDelete?: boolean }) {
-  const { commit, toast } = useFinora();
+  const { state, commit, toast } = useFinora();
+  const nameOf = (a: Attachment) => attachmentName(state, a);
   const [preview, setPreview] = useState<Attachment | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState('');
 
   const download = async (a: Attachment) => {
     const blob = await getBlob(a.id);
-    if (blob) return downloadBlob(a.displayName, blob);
+    if (blob) return downloadBlob(nameOf(a), blob);
     if (a.driveFileId) {
       if (!isSignedIn()) return toast('Fail tiada dalam peranti ini. Log masuk Google untuk muat turun dari Drive.', 'error');
       try {
-        return downloadBlob(a.displayName, await downloadFile(a.driveFileId));
+        return downloadBlob(nameOf(a), await downloadFile(a.driveFileId));
       } catch {
         return toast('Gagal muat turun dari Drive.', 'error');
       }
@@ -87,7 +89,7 @@ export function AttachmentList({ items, allowDelete = true }: { items: Attachmen
   };
   const remove = async (a: Attachment) => {
     const ok = await confirmDialog({
-      title: `Padam lampiran "${a.displayName}"?`,
+      title: `Padam lampiran "${nameOf(a)}"?`,
       message: a.gmailMessageId || a.driveFileId ? 'Salinan di Google Drive tidak akan dipadam.' : 'Tindakan ini tidak boleh dibatalkan.',
       confirmLabel: 'Padam',
       danger: true,
@@ -122,7 +124,7 @@ export function AttachmentList({ items, allowDelete = true }: { items: Attachmen
               </form>
             ) : (
               <button type="button" className="att-name link" onClick={() => setPreview(a)}>
-                {a.displayName}
+                {nameOf(a)}
               </button>
             )}
             <small>{formatBytes(a.size)}</small>
@@ -137,7 +139,7 @@ export function AttachmentList({ items, allowDelete = true }: { items: Attachmen
             <button type="button" className="icon-btn" onClick={() => download(a)} aria-label="Muat turun">
               <Download size={15} />
             </button>
-            <button
+            {nameOf(a) === a.displayName && (<button
               type="button"
               className="icon-btn"
               onClick={() => {
@@ -147,7 +149,7 @@ export function AttachmentList({ items, allowDelete = true }: { items: Attachmen
               aria-label="Tukar nama"
             >
               <Pencil size={15} />
-            </button>
+            </button>)}
             {allowDelete && (
               <button type="button" className="icon-btn danger-text" onClick={() => remove(a)} aria-label="Padam">
                 <Trash size={15} />

@@ -16,7 +16,7 @@ import type { PendingFile } from '@/lib/files';
 import { PaymentSheet, STATUS_LABEL } from './PaymentSheet';
 import { CommitmentEditSheet } from './CommitmentEditSheet';
 import { AttachIcon, CloudIcon } from './Attachments';
-import { Chips, CircleCheck, confirmDialog, Progress, Stat } from './ui';
+import { CircleCheck, confirmDialog, Progress, Stat } from './ui';
 
 type Filter = 'all' | 'unpaid' | 'paid' | 'unknown' | 'noreceipt' | 'cloud';
 
@@ -123,7 +123,7 @@ export function CommitmentsPage() {
         <div className="month-actions">
           {month !== currentMonthKL() && (
             <button type="button" className="sm" onClick={() => setMonth(currentMonthKL())}>
-              <CalendarDays size={15} /> Bulan ini
+              <CalendarDays size={15} /> <span className="hide-xs">Bulan ini</span>
             </button>
           )}
           <Link href="/manage" className="btn sm" aria-label={t('manage')}>
@@ -199,8 +199,8 @@ export function CommitmentsPage() {
           <Stat label={t('totalCommitments')} value={formatRM(single ? single.totalKnown : summary.totalKnown)} sub={single ? undefined : summary.transfers ? `tidak termasuk pindahan ${formatRM(summary.transfers)}` : undefined} />
           <Stat label={t('totalPaid')} value={formatRM(single ? single.paid : summary.paid)} tone="ok" />
           <Stat label={t('outstanding')} value={formatRM(single ? single.outstanding : summary.outstanding)} tone={(single ? single.outstanding : summary.outstanding) > 0 ? 'warn' : undefined} />
-          <Stat label={t('actualCash')} value={formatRM(single ? single.actualCash : summary.actualCash)} />
-          <Stat label={t('unknownAmounts')} value={single ? single.unknownCount : summary.unknownCount} tone={(single ? single.unknownCount : summary.unknownCount) ? 'warn' : undefined} />
+          <Stat className="xs-hide" label={t('actualCash')} value={formatRM(single ? single.actualCash : summary.actualCash)} />
+          <Stat className="xs-hide" label={t('unknownAmounts')} value={single ? single.unknownCount : summary.unknownCount} tone={(single ? single.unknownCount : summary.unknownCount) ? 'warn' : undefined} />
         </div>
         {(single ? single.unknownCount : summary.unknownCount) > 0 && (
           <p className="warn-line">
@@ -211,15 +211,30 @@ export function CommitmentsPage() {
 
       {profileFilter === 'all' && month === currentMonthKL() && <BankBalanceCard month={month} summary={summary} profileIds={visibleProfiles.map((p) => p.id)} />}
 
-      <div className="filters">
-        <Chips label="Penapis status" value={filter} onChange={setFilter} options={filters} />
+      <div className="filter-selects">
+        <label>
+          <small>Status</small>
+          <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Penapis status">
+            {filters.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+                {o.count !== undefined ? ` (${o.count})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
         {profiles.length > 1 && (
-          <Chips
-            label="Penapis profil"
-            value={profileFilter}
-            onChange={setProfileFilter}
-            options={[{ id: 'all', label: t('all') }, ...profiles.map((p) => ({ id: p.id, label: p.name }))]}
-          />
+          <label>
+            <small>Profil</small>
+            <select value={profileFilter} onChange={(e) => setProfileFilter(e.target.value)} aria-label="Penapis profil">
+              <option value="all">{t('all')}</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
@@ -257,12 +272,12 @@ export function CommitmentsPage() {
               <span>
                 Baki <b className={s.outstanding ? 'warn-text' : ''}>{formatRM(s.outstanding)}</b>
               </span>
-              <span>
+              <span className="xs-hide">
                 Selesai <b>{s.completed}/{s.countable}</b>
               </span>
             </div>
             <Progress value={s.completed} max={s.countable} />
-            {s.unknownCount > 0 && <small className="warn-text block">{s.unknownCount} amaun belum isi</small>}
+            {s.unknownCount > 0 && <small className="warn-text block xs-hide">{s.unknownCount} amaun belum isi</small>}
             {s.rows.length === 0 && <p className="empty">Tiada komitmen bulan ini.</p>}
             {s.rows.length > 0 &&
               GROUPS.map((g) => {

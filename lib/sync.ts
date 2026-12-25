@@ -45,8 +45,8 @@ const DOC_FOLDER: Record<string, string> = {
 };
 
 /**
- * Drive folder & file name — Year / Month / Category, file = Date_Commitment_Profile_Amount.
- * e.g. Finora/2026/12-Disember/Utiliti/2026-12-01_Api_Husband_RM100.00.png
+ * Drive folder & file name — Year / Month / Category, file = Date_Commitment_Amount (receipts).
+ * e.g. Finora/2026/12-Disember/Utiliti/2026-12-01_Api_RM100.00.png
  * A second receipt for the same payment gets a "_2" suffix (Drive allows duplicates, but names stay readable).
  */
 export function drivePath(state: DataState, a: Attachment): { folder: string; name: string } {
@@ -63,11 +63,11 @@ export function drivePath(state: DataState, a: Attachment): { folder: string; na
     const pay = state.payments.find((p) => p.id === a.paymentId);
     const mc = state.monthly.find((m) => m.id === a.monthlyCommitmentId);
     const date = pay?.paidDate ?? `${month}-01`;
-    return { folder: `${base}/${safe(mc?.category ?? 'Lain-lain')}`, name: `${date}_${safe(mc?.name ?? 'Resit')}_${profile}_RM${senToInput(pay?.amountSen ?? 0)}${suffix}${ext}` };
+    return { folder: `${base}/${safe(mc?.category ?? 'Lain-lain')}`, name: `${date}_${safe(mc?.name ?? 'Resit')}_RM${senToInput(pay?.amountSen ?? 0)}${suffix}${ext}` };
   }
   if (a.ownerType === 'transaction') {
     const tx = state.transactions.find((t) => t.id === a.ownerId);
-    if (tx) return { folder: `${base}/${safe(tx.category)}`, name: `${tx.date}_${safe(tx.description)}_${profile}_RM${senToInput(tx.amountSen)}${suffix}${ext}` };
+    if (tx) return { folder: `${base}/${safe(tx.category)}`, name: `${tx.date}_${safe(tx.description)}_RM${senToInput(tx.amountSen)}${suffix}${ext}` };
   }
   if (a.ownerType === 'statement') {
     const st = state.statements.find((s) => s.id === a.ownerId);
@@ -146,6 +146,12 @@ export function cloudStateFor(state: DataState, atts: Attachment[]): CloudState 
 }
 
 /** Attachments already in Drive whose folder/name differs from the current naming format. */
+/** Receipts (payment / transaction) are always shown with their automatic name; other files keep their own name. */
+export function attachmentName(state: DataState, a: Attachment): string {
+  const auto = (a.category === 'receipt' && a.paymentId) || a.ownerType === 'transaction';
+  return auto ? drivePath(state, a).name : a.displayName;
+}
+
 export function misplacedDriveFiles(state: DataState): Attachment[] {
   return state.attachments.filter((a) => {
     if (!a.driveFileId) return false;
@@ -156,7 +162,7 @@ export function misplacedDriveFiles(state: DataState): Attachment[] {
 }
 
 /**
- * Move & rename existing Drive files to the current layout (Year/Month/Category, Date_Commitment_Profile_Amount).
+ * Move & rename existing Drive files to the current layout (Year/Month/Category, Date_Commitment_Amount).
  * Files deleted from Drive by the user are re-queued for upload from this device.
  */
 export async function relocateDriveFiles(getState: () => DataState, commit: (c: Change[]) => Promise<void>): Promise<{ moved: number; failed: number; needLogin: boolean }> {
