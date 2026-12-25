@@ -444,3 +444,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* "New version" bar: above the bottom nav on phones, bottom-right on desktop */
 .update-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); box-shadow: var(--shadow); font-size: 14px; }
 @media (min-width: 821px) { .update-bar { left: auto; right: 24px; bottom: 24px; max-width: 420px; } }
+
+/* Month picker inside the shared-receipt sheet */
+.share-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin: 6px 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.share-month .month-pick { display: grid; justify-items: center; text-align: center; }

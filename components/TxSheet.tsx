@@ -17,6 +17,7 @@ export interface TxPrefill {
   description?: string;
   amountSen?: number | null;
   category?: string;
+  date?: string;
   files?: PendingFile[];
 }
 
@@ -24,7 +25,7 @@ export function TxSheet({ tx, onClose, prefill, onSaved }: { tx: Transaction | n
   const { state, commit, toast } = useFinora();
   const [description, setDescription] = useState(tx?.description ?? prefill?.description ?? '');
   const [amount, setAmount] = useState(senToInput(tx?.amountSen ?? prefill?.amountSen));
-  const [date, setDate] = useState(tx?.date ?? todayKL());
+  const [date, setDate] = useState(tx?.date ?? prefill?.date ?? todayKL());
   const [kind, setKind] = useState<TransactionKind>(tx?.kind ?? 'expense');
   const [category, setCategory] = useState(tx?.category ?? prefill?.category ?? 'Lain-lain');
   const [profileId, setProfileId] = useState(tx?.profileId ?? state.settings.defaultProfileId ?? '');

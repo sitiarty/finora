@@ -1,13 +1,14 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { FolderLock, Plus, Receipt, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FolderLock, Plus, Receipt, Share2 } from 'lucide-react';
 import type { Transaction } from '@/lib/types';
 import type { Row } from '@/lib/calc';
 import { buildRows } from '@/lib/calc';
 import { Change, put, uid } from '@/lib/db';
 import { makeAttachment, PendingFile, validateFiles } from '@/lib/files';
 import { formatRM, parseRM } from '@/lib/money';
-import { formatDate, monthLabel, todayKL } from '@/lib/dates';
+import { addMonths, currentMonthKL, formatDate, monthLabel, todayKL } from '@/lib/dates';
+import { generateForMonth } from '@/lib/generate';
 import { useFinora } from './FinoraProvider';
 import { PendingList } from './Attachments';
 import { STATUS_LABEL } from './PaymentSheet';
@@ -61,17 +62,20 @@ export async function clearSharedFiles() {
  * Unpaid → opens the payment form with the receipt attached; paid → receipt is added to the existing payment.
  */
 export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: PendingFile[]) => void }) {
-  const { state, month, commit, toast } = useFinora();
+  const { state, month: pageMonth, setMonth, commit, toast } = useFinora();
+  // Month whose commitments the receipt is for (defaults to the month on screen; can be changed in the sheet).
+  const [month, setPickMonth] = useState(pageMonth);
   const [files, setFiles] = useState<PendingFile[] | null>(null);
   const [text, setText] = useState('');
   const [txPrefill, setTxPrefill] = useState<TxPrefill | null>(null);
   const rows = useMemo(() => buildRows(state, month).filter((r) => r.status !== 'skipped'), [state, month]);
-  // Recent daily transactions (this month) that have no receipt yet.
+  const missing = useMemo(() => generateForMonth(state, month, new Date().toISOString()), [state, month]);
+  // Daily transactions in the chosen month that have no receipt yet.
   const recentTx = useMemo(() => {
-    const m = todayKL().slice(0, 7);
+    const m = month;
     const has = new Set(state.attachments.filter((a) => a.ownerType === 'transaction').map((a) => a.ownerId));
     return state.transactions.filter((t) => t.date.startsWith(m) && !has.has(t.id)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
-  }, [state.transactions, state.attachments]);
+  }, [state.transactions, state.attachments, month]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -144,6 +148,7 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
     if (r.status === 'paid' && !forcePay) return attachToPaid(r);
     const f = files;
     await close();
+    setMonth(r.mc.month);
     onPay(r.mc.id, f);
   };
 
@@ -179,17 +184,30 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
   return (
     <Sheet open onClose={close} title="Resit dikongsi — simpan di mana?">
       <p className="muted small">
-        <Share2 size={13} /> {files.length} fail diterima · {monthLabel(month)}
+        <Share2 size={13} /> {files.length} fail diterima
       </p>
+      <div className="share-month">
+        <button type="button" className="icon-btn" onClick={() => setPickMonth(addMonths(month, -1))} aria-label="Bulan sebelum">
+          <ChevronLeft size={18} />
+        </button>
+        <label className="month-pick">
+          <b>{monthLabel(month)}</b>
+          <small className="muted">Bulan komitmen / transaksi</small>
+          <input type="month" value={month} onChange={(e) => e.target.value && setPickMonth(e.target.value)} aria-label="Pilih bulan" />
+        </label>
+        <button type="button" className="icon-btn" onClick={() => setPickMonth(addMonths(month, 1))} aria-label="Bulan seterusnya">
+          <ChevronRight size={18} />
+        </button>
+      </div>
       <PendingList files={files} onRemove={(id) => setFiles((v) => (v ?? []).filter((x) => x.tempId !== id))} />
       {text && <p className="note small">{text}</p>}
       <h5 className="section-title">Belanja harian (Transaksi)</h5>
-      <button type="button" className="primary" style={{ width: '100%' }} onClick={() => setTxPrefill({ ...guessTx(text, files), files })}>
+      <button type="button" className="primary" style={{ width: '100%' }} onClick={() => setTxPrefill({ ...guessTx(text, files), files, date: month === currentMonthKL() ? todayKL() : `${month}-01` })}>
         <Plus size={16} /> Transaksi baharu — cth. Grab, makan, barang dapur
       </button>
       {recentTx.length > 0 && (
         <>
-          <small className="muted">Atau lampirkan pada transaksi bulan ini yang belum ada resit:</small>
+          <small className="muted">Atau lampirkan pada transaksi {monthLabel(month)} yang belum ada resit:</small>
           <ul className="list">
             {recentTx.map((t) => (
               <li key={t.id}>
@@ -212,7 +230,18 @@ export function SharedReceipts({ onPay }: { onPay: (mcId: string, files: Pending
           </ul>
         </>
       )}
-      <h5 className="section-title">Komitmen belum bayar</h5>
+      <h5 className="section-title">Komitmen belum bayar — {monthLabel(month)}</h5>
+      {missing.length > 0 && (
+        <button
+          type="button"
+          className="sm"
+          onClick={async () => {
+            if (await commit(missing.map((mc) => put('monthly', mc)))) toast(`${missing.length} komitmen dijana untuk ${monthLabel(month)}`);
+          }}
+        >
+          <Plus size={14} /> Jana {missing.length} komitmen berulang untuk {monthLabel(month)}
+        </button>
+      )}
       <ul className="list">{unpaid.length ? unpaid.map(item) : <li className="empty">Semua sudah dibayar.</li>}</ul>
       <h5 className="section-title">Komitmen dah bayar — tambah resit</h5>
       <ul className="list">{paid.map(item)}</ul>
